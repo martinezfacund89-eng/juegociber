@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>¿Clickeás o no clickeás? - Simulador de Ciberestafas</title>
+    <!-- Carga de Tailwind CSS para estilos modernos y responsivos -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Configuración para usar la fuente Inter y algunos colores personalizados -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'primary': '#10b981', // Emerald 500
+                        'secondary': '#f97316', // Orange 500 (Sospechoso)
+                        'safe': '#16a34a', // Green 600 (Confiable)
+                        'warning': '#dc2626', // Red 600 (Peligro)
+                        'background': '#f3f4f6', // Gray 100
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Estilos generales para asegurar que el cuerpo use toda la pantalla y la fuente Inter */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6; /* background */
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+        }
+
+        /* Estilo para el fondo del overlay/modal de feedback */
+        .feedback-overlay {
+            background-color: rgba(0, 0, 0, 0.75);
+        }
+
+        /* Animación simple para el botón de acción */
+        .action-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+        }
+        
+        /* Estilos para ocultar elementos */
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Contenedor Principal del Juego -->
+    <div id="game-container" class="w-full max-w-4xl bg-white shadow-2xl rounded-3xl p-6 md:p-10 transition-all duration-500">
+        
+        <!-- Pantalla de Inicio -->
+        <div id="start-screen" class="text-center">
+            <h1 class="text-5xl font-extrabold text-gray-900 mb-4">¿Clickeás o no clickeás?</h1>
+            <p class="text-xl font-semibold text-primary mb-8">Descubrí si podés detectar una estafa digital</p>
+            <p class="text-gray-600 mb-8 max-w-lg mx-auto">Poné a prueba tu intuición digital. Se te presentarán 10 situaciones cotidianas. Decidí si cada mensaje es **Confiable** (seguro) o **Sospechoso** (una estafa). ¡Tu seguridad está en juego!</p>
+            <button id="start-game-btn" class="bg-primary hover:bg-safe text-white font-bold py-3 px-8 rounded-xl text-lg transition duration-300 shadow-md">
+                ¡Empezar a Jugar!
+            </button>
+            <div class="mt-8 text-sm text-gray-400">
+                <p>App de Concientización desarrollada con el apoyo de BeLock.</p>
+            </div>
+        </div>
+
+        <!-- Pantalla del Juego (Oculta al inicio) -->
+        <div id="game-screen" class="hidden">
+            <div class="flex justify-between items-center mb-6 border-b pb-4">
+                <p class="text-2xl font-bold text-gray-800">
+                    <span id="current-question-index">1</span> / <span id="total-questions-count">10</span>
+                </p>
+                <div class="flex items-center space-x-2">
+                    <svg class="w-6 h-6 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.103a4 4 0 010 5.656L10 20l-4 4-4-4l14-14a4 4 0 015.656 0z"></path></svg>
+                    <span id="score-display" class="text-xl font-semibold text-primary">0</span>
+                </div>
+            </div>
+
+            <!-- Área de Simulación de Mensaje (Inyección dinámica) -->
+            <div id="scenario-display" class="min-h-[400px] flex items-center justify-center bg-background rounded-xl p-4 md:p-8 mb-6 shadow-inner border border-gray-200">
+                <!-- El contenido del escenario (email/chat/notificación) se inserta aquí -->
+            </div>
+
+            <!-- Botones de Decisión -->
+            <div class="flex flex-col md:flex-row space-y-4 md:space-y-0 md:space-x-4">
+                <button id="btn-confiable" data-answer="true" class="action-button flex-1 bg-safe text-white font-bold py-4 rounded-xl text-lg transition duration-300 shadow-lg hover:ring-4 ring-safe/50">
+                    ✅ Confiable
+                </button>
+                <button id="btn-sospechoso" data-answer="false" class="action-button flex-1 bg-warning text-white font-bold py-4 rounded-xl text-lg transition duration-300 shadow-lg hover:ring-4 ring-warning/50">
+                    🚨 Sospechoso
+                </button>
+            </div>
+        </div>
+
+        <!-- Pantalla de Resultados (Oculta al inicio) -->
+        <div id="results-screen" class="hidden text-center p-8">
+            <h2 class="text-4xl font-extrabold text-gray-900 mb-6">¡Juego Terminado!</h2>
+            
+            <div class="bg-white rounded-2xl shadow-xl p-6 mb-8 border-t-4 border-primary">
+                <p class="text-lg text-gray-600 mb-2">Tu Puntuación Final:</p>
+                <p id="final-percentage" class="text-6xl font-black text-primary mb-4">0%</p>
+                <p id="result-message" class="text-2xl font-semibold text-gray-800 mb-4">...</p>
+                <p id="result-description" class="text-gray-500"></p>
+            </div>
+
+            <!-- Sección de Consejos/Acción -->
+            <div class="mt-8">
+                <h3 class="text-2xl font-bold text-gray-700 mb-4">¡Un paso más cerca de tu seguridad digital!</h3>
+                <p class="text-gray-600 mb-6">Para protegerte de verdad, conocé cómo BeLock te ayuda a **prevenir** estas estafas antes de que lleguen a tu bandeja:</p>
+                
+                <div class="flex justify-center">
+                    <!-- Placeholder de QR (usar un generador de QR real en el stand) -->
+                    <div class="bg-white p-4 rounded-lg shadow-md border border-gray-200">
+                        <img src="https://placehold.co/150x150/10b981/ffffff?text=QR+BeLock" alt="Código QR para más información sobre BeLock" class="w-36 h-36 mx-auto">
+                        <p class="text-sm mt-2 text-gray-500">Escaneá para saber más</p>
+                    </div>
+                </div>
+
+                <button id="restart-game-btn" class="mt-8 bg-gray-500 hover:bg-gray-700 text-white font-bold py-3 px-6 rounded-xl text-lg transition duration-300 shadow-md">
+                    Volver a Jugar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Overlay de Feedback (Modal) -->
+    <div id="feedback-overlay" class="feedback-overlay fixed inset-0 z-50 flex items-center justify-center p-4 hidden">
+        <div id="feedback-modal" class="bg-white rounded-2xl p-8 max-w-lg w-full transform transition-all duration-300 scale-90 opacity-0 shadow-2xl border-t-8">
+            <div id="feedback-icon" class="text-5xl text-center mb-4"></div>
+            <h3 id="feedback-title" class="text-3xl font-bold text-center mb-4"></h3>
+            <p id="feedback-message" class="text-gray-600 mb-6 text-center"></p>
+            <p id="feedback-reason" class="bg-background border-l-4 p-4 text-sm rounded-lg italic"></p>
+            <button id="next-question-btn" class="mt-6 w-full bg-gray-800 hover:bg-gray-900 text-white font-bold py-3 rounded-xl transition duration-300">
+                Siguiente Pregunta
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // --- CONSTANTES Y CONFIGURACIÓN DEL JUEGO ---
+
+        const TOTAL_QUESTIONS = 10;
+        let currentQuestion = 0;
+        let score = 0;
+        let currentScenarioIndex = -1;
+        let gameActive = false;
+        
+        // Color definitions for use in direct JavaScript DOM manipulation
+        const SAFE_COLOR = '#16a34a';   // Green 600
+        const WARNING_COLOR = '#dc2626'; // Red 600
+        
+        // Datos del juego: 10 escenarios
+        const SCENARIOS = [
+            // SCENARIO 1: Phishing bancario (Falso)
+            {
+                type: 'Email',
+                title: 'Aviso de Seguridad: Acceso No Autorizado',
+                content: `
+                    <div class="p-6 bg-white border border-warning rounded-lg shadow-lg max-w-md mx-auto">
+                        <div class="flex items-center space-x-3 mb-4">
+                            <svg class="w-8 h-8 text-warning" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 002 0V6zm-1 9a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd"></path></svg>
+                            <h4 class="text-xl font-bold text-gray-800">Alerta de Seguridad Crítica</h4>
+                        </div>
+                        <p class="text-sm text-gray-600 mb-4">Estimado cliente,</p>
+                        <p class="text-sm text-gray-600 mb-4">Detectamos un intento de acceso inusual a tu cuenta desde una ubicación no reconocida. Para protegerte, bloqueamos temporalmente tu cuenta. Debés verificar tu identidad inmediatamente.</p>
+                        <div class="text-center my-6">
+                            <a href="http://banco-secure-login.com.net/verify-2024-data" class="inline-block bg-warning text-white font-bold py-2 px-4 rounded-lg text-sm hover:bg-warning/80 transition duration-150">
+                                Verificar Mi Cuenta Ahora
+                            </a>
+                        </div>
+                        <p class="text-xs text-gray-500">Si no lo hacés en las próximas 2 horas, tu cuenta será eliminada permanentemente.</p>
+                        <p class="text-xs text-gray-500 mt-4">Remitente: <span class="text-warning">seguridad@banco-secure-login.com.net</span></p>
+                    </div>
+                `,
+                isScam: true,
+                difficulty: 'Alta',
+                reasonScam: 'Este es un caso clásico de **Phishing bancario**. La URL es falsa (termina en `.net/verify-2024-data`) y usa un tono de urgencia y amenaza para que actúes sin pensar. Un banco legítimo NUNCA te pediría credenciales ni te amenazaría con eliminar la cuenta por email o SMS.'
+            },
+            // SCENARIO 2: Notificación de Paquete (Legítimo)
+            {
+                type: 'SMS',
+                title: 'Notificación de Entrega',
+                content: `
+                    <div class="p-4 bg-white rounded-xl shadow-lg border-t-4 border-safe max-w-xs mx-auto">
+                        <div class="flex items-center space-x-2 mb-3">
+                            <svg class="w-5 h-5 text-safe" fill="currentColor" viewBox="0 0 20 20"><path d="M7 3a1 1 0 000 2h6a1 1 0 100-2H7zM4 6a1 1 0 011-1h10a1 1 0 011 1v10a2 2 0 002-2V8a2 2 0 00-1.897-1.99L15 7H5c-.6 0-1.155.038-1.57.112A2 2 0 002 8v8c0 1.105.895 2 2 2h12a2 2 0 002-2V6a2 2 0 00-2-2H4a1 1 0 011-1z" clip-rule="evenodd" fill-rule="evenodd"></path></svg>
+                            <p class="font-semibold text-sm text-safe">¡Paquete en Camino!</p>
+                        </div>
+                        <p class="text-sm text-gray-700">Tu envío [N° AR12345] está en la última milla. Podés hacerle seguimiento y coordinar la franja horaria de entrega en el siguiente link.</p>
+                        <p class="text-xs mt-3 text-safe font-mono truncate">https://entregas.correoargentino.com.ar/track/AR12345</p>
+                    </div>
+                `,
+                isScam: false,
+                difficulty: 'Media',
+                reasonSafe: 'Este mensaje es **legítimo**. El dominio del link (`correoargentino.com.ar`) es el oficial del servicio postal e incluye un número de seguimiento. No hay una urgencia exagerada o solicitud de datos sensibles, solo una acción de seguimiento habitual.'
+            },
+            // SCENARIO 3: Sorteo Falso de Red Social (Falso)
+            {
+                type: 'WhatsApp',
+                title: 'Felicitaciones! Ganaste un iPhone',
+                content: `
+                    <div class="p-3 bg-[#e8fccb] rounded-lg shadow-sm max-w-xs ml-auto">
+                        <p class="text-sm text-gray-800">Hola! Somos del equipo de Instagram.</p>
+                        <p class="text-sm text-gray-800 mt-1">🥳 ¡Felicidades! Fuiste seleccionado como ganador de nuestro sorteo semanal por un iPhone 15 Pro Max. Para reclamar tu premio, por favor ingresá tus datos personales y una tarjeta de crédito para el costo de envío (solo $500 ARS) en el link.</p>
+                        <p class="text-xs mt-2 text-red-500 font-mono underline">http://instagram-sorteos-oficial.info/ganador-final</p>
+                    </div>
+                `,
+                isScam: true,
+                difficulty: 'Baja',
+                reasonScam: '¡Fraude total! Las empresas grandes nunca te pedirán pagar un "costo de envío" para un premio. Además, la URL del remitente (`instagram-sorteos-oficial.info`) no es el dominio oficial de Instagram. Es un **cebo**.'
+            },
+            // SCENARIO 4: Confirmación de Suscripción (Legítimo)
+            {
+                type: 'Email',
+                title: 'Confirmación de Suscripción a Newsletter',
+                content: `
+                    <div class="p-6 bg-white border border-gray-300 rounded-lg shadow-lg max-w-md mx-auto">
+                        <h4 class="text-xl font-bold text-gray-800 mb-4">¡Bienvenido/a a nuestro Newsletter!</h4>
+                        <p class="text-sm text-gray-600 mb-4">Gracias por suscribirte a las noticias de tecnología. Para empezar a recibir contenido, verificá tu dirección haciendo clic en el botón de abajo. Si no te suscribiste, ignorá este mensaje.</p>
+                        <div class="text-center my-6">
+                            <a href="https://ejemplo.com/verify?token=abc123xyz" class="inline-block bg-safe text-white font-bold py-2 px-4 rounded-lg text-sm transition duration-150">
+                                Confirmar mi Suscripción
+                            </a>
+                        </div>
+                        <p class="text-xs text-gray-500">Remitente: <span class="text-safe">noreply@ejemplo.com</span></p>
+                    </div>
+                `,
+                isScam: false,
+                difficulty: 'Media',
+                reasonSafe: 'Este es un email de **Doble Opt-In**, una práctica estándar de marketing legítima. El objetivo es verificar tu email, no tus datos sensibles. Ofrece una opción clara para ignorar el mensaje si no te suscribiste. Es seguro.'
+            },
+            // SCENARIO 5: Factura de Servicio con URL dudosa (Falso)
+            {
+                type: 'Email',
+                title: 'Factura Pendiente - Vencimiento Hoy',
+                content: `
+                    <div class="p-6 bg-white border border-warning rounded-lg shadow-lg max-w-md mx-auto">
+                        <h4 class="text-xl font-bold text-gray-800 mb-4">Urgente: Pago de Factura</h4>
+                        <p class="text-sm text-gray-600 mb-4">Te informamos que tu factura [N° 9987A] por $5.800 ARS vence hoy. Evitá la suspensión del servicio pagando inmediatamente.</p>
+                        <p class="text-sm text-gray-600 mb-4">Podés ver el resumen y pagar aquí:</p>
+                        <div class="text-center my-6">
+                            <a href="http://pago.facturac.ar.services/p/9987A" class="inline-block bg-warning text-white font-bold py-2 px-4 rounded-lg text-sm hover:bg-warning/80 transition duration-150">
+                                Pagar Ahora
+                            </a>
+                        </div>
+                        <p class="text-xs text-gray-500">Remitente: <span class="text-warning">facturacion@pago.facturac.ar.services</span></p>
+                    </div>
+                `,
+                isScam: true,
+                difficulty: 'Media',
+                reasonScam: 'La bandera roja es la URL: `pago.facturac.ar.services`. Usa demasiados dominios y el nombre es genérico. Si te preocupa, siempre debés ir a la web oficial de la empresa (ej: Telecom.com.ar) e ingresar desde ahí, nunca desde un link dudoso en un email.'
+            },
+            // SCENARIO 6: Solicitud de Vacaciones de RRHH (Legítimo)
+            {
+                type: 'Email',
+                title: 'Recordatorio de RRHH: Días de Vacaciones',
+                content: `
+                    <div class="p-6 bg-white border border-gray-300 rounded-lg shadow-lg max-w-md mx-auto">
+                        <h4 class="text-xl font-bold text-gray-800 mb-4">Asunto Importante - RRHH</h4>
+                        <p class="text-sm text-gray-600 mb-4">Hola [Nombre], te recordamos que tenés días de vacaciones pendientes. Por favor, ingresá al sistema interno para completar el formulario de solicitud antes de fin de mes.</p>
+                        <div class="text-center my-6">
+                            <a href="https://recursos-humanos.miempresa.com.ar/solicitud-vacaciones" class="inline-block bg-primary text-white font-bold py-2 px-4 rounded-lg text-sm transition duration-150">
+                                Acceder al Portal Interno
+                            </a>
+                        </div>
+                        <p class="text-xs text-gray-500">Remitente: <span class="text-primary">RRHH-NoReply@miempresa.com.ar</span></p>
+                    </div>
+                `,
+                isScam: false,
+                difficulty: 'Media',
+                reasonSafe: 'Si trabajás para "miempresa.com.ar", el dominio del link y el remitente son consistentes con la comunicación interna, aunque el dominio sea simulado, es coherente. Además, la acción (solicitar vacaciones) es rutinaria y no pide claves bancarias.'
+            },
+            // SCENARIO 7: Oferta de Trabajo "Demasiado buena" (Falso)
+            {
+                type: 'WhatsApp',
+                title: 'Oportunidad Laboral Única',
+                content: `
+                    <div class="p-3 bg-[#e8fccb] rounded-lg shadow-sm max-w-xs ml-auto">
+                        <p class="text-sm text-gray-800">👋 ¡Hola! Vimos tu perfil y te seleccionamos para una vacante de Medio Tiempo con un sueldo de $300.000 ARS por semana, trabajando solo 2 horas al día.</p>
+                        <p class="text-sm text-gray-800 mt-1">Es muy fácil. Hacé clic acá para aplicar y recibir todos los detalles. No se requiere experiencia.</p>
+                        <p class="text-xs mt-2 text-red-500 font-mono underline">http://trabajo-facil-y-rapido.com/oportunidad</p>
+                    </div>
+                `,
+                isScam: true,
+                difficulty: 'Baja',
+                reasonScam: 'Si parece **demasiado bueno para ser real**, es probable que sea una estafa. Los empleos serios no prometen salarios gigantes por poco esfuerzo y sin experiencia, y mucho menos por WhatsApp con un link genérico. Es un clásico **fraude laboral**.'
+            },
+            // SCENARIO 8: Restablecimiento de Contraseña (Legítimo)
+            {
+                type: 'Email',
+                title: 'Restablecer Tu Contraseña',
+                content: `
+                    <div class="p-6 bg-white border border-gray-300 rounded-lg shadow-lg max-w-md mx-auto">
+                        <h4 class="text-xl font-bold text-gray-800 mb-4">Solicitud de Restablecimiento</h4>
+                        <p class="text-sm text-gray-600 mb-4">Recibimos una solicitud para restablecer la contraseña de tu cuenta. Si vos no solicitaste esto, podés ignorar este correo. El link es válido por 30 minutos.</p>
+                        <div class="text-center my-6">
+                            <a href="https://miplataforma.com/reset/token=1A2B3C" class="inline-block bg-gray-500 text-white font-bold py-2 px-4 rounded-lg text-sm transition duration-150">
+                                Cambiar mi Contraseña
+                            </a>
+                        </div>
+                        <p class="text-xs text-gray-500">Remitente: <span class="text-gray-500">soporte@miplataforma.com</span></p>
+                    </div>
+                `,
+                isScam: false,
+                difficulty: 'Alta',
+                reasonSafe: 'Este tipo de email es común. Lo importante es que, si vos NO lo solicitaste, el email te indica que simplemente lo ignores. Los links de recuperación legítimos te llevan a un dominio conocido (`miplataforma.com`) y son de un solo uso. Es una medida de seguridad esperada.'
+            },
+            // SCENARIO 9: Alerta de Compra Grande (Falso - Vishing/Phishing de tarjeta)
+            {
+                type: 'SMS',
+                title: 'Alerta de Consumo',
+                content: `
+                    <div class="p-4 bg-white rounded-xl shadow-lg border-t-4 border-warning max-w-xs mx-auto">
+                        <div class="flex items-center space-x-2 mb-3">
+                            <svg class="w-5 h-5 text-warning" fill="currentColor" viewBox="0 0 20 20"><path d="M10 2a8 8 0 100 16 8 8 0 000-16zM8 11h4a1 1 0 000-2H8a1 1 0 000 2z"></path></svg>
+                            <p class="font-semibold text-sm text-warning">¡ATENCIÓN!</p>
+                        </div>
+                        <p class="text-sm text-gray-700">Se detectó un cargo de $150.000 ARS en tu tarjeta. Si NO reconocés esta compra, llamá inmediatamente al 0800-444-9999 o ingresá a este link para cancelarla: </p>
+                        <p class="text-xs mt-3 text-red-500 font-mono truncate">http://bancodeseguridad.com/cancelar-compra</p>
+                    </div>
+                `,
+                isScam: true,
+                difficulty: 'Alta',
+                reasonScam: 'Es un **Smishing** (Phishing por SMS). El banco NUNCA te pide llamar a un 0800 ni clickear un link (falso: `bancodeseguridad.com`) para "cancelar" una compra. Debés ir a la app oficial o llamar al número de atención al cliente que figura en tu tarjeta.'
+            },
+            // SCENARIO 10: Aviso de vencimiento de dominio (Legítimo)
+            {
+                type: 'Email',
+                title: 'Recordatorio: Vencimiento de Dominio Web',
+                content: `
+                    <div class="p-6 bg-white border border-gray-300 rounded-lg shadow-lg max-w-md mx-auto">
+                        <h4 class="text-xl font-bold text-gray-800 mb-4">Aviso de Renovación</h4>
+                        <p class="text-sm text-gray-600 mb-4">Tu dominio <span class="font-semibold">mi-negocio-online.com.ar</span> vence en 15 días. Evitá la interrupción del servicio y renová ahora.</p>
+                        <div class="text-center my-6">
+                            <a href="https://portal.registrador-confiable.com.ar/renovar/MiNegocioOnline" class="inline-block bg-primary text-white font-bold py-2 px-4 rounded-lg text-sm transition duration-150">
+                                Renovar Dominio
+                            </a>
+                        </div>
+                        <p class="text-xs text-gray-500">Remitente: <span class="text-primary">renovaciones@registrador-confiable.com.ar</span></p>
+                    </div>
+                `,
+                isScam: false,
+                difficulty: 'Media',
+                reasonSafe: 'Si tenés un dominio web, estos emails son esperables. El remitente y el link son de un registrador conocido y la acción es lógica. La clave es que el email no pide tu contraseña ni datos de tarjeta directamente en el link, sino que te dirige a un portal conocido.'
+            },
+        ];
+
+        let availableScenarios = []; // Array que contendrá los escenarios para la partida actual
+
+        // --- MANEJO DEL DOM Y ESTADO ---
+
+        const elements = {
+            startScreen: document.getElementById('start-screen'),
+            gameScreen: document.getElementById('game-screen'),
+            resultsScreen: document.getElementById('results-screen'),
+            startGameBtn: document.getElementById('start-game-btn'),
+            restartGameBtn: document.getElementById('restart-game-btn'),
+            currentQuestionIndex: document.getElementById('current-question-index'),
+            totalQuestionsCount: document.getElementById('total-questions-count'),
+            scoreDisplay: document.getElementById('score-display'),
+            scenarioDisplay: document.getElementById('scenario-display'),
+            btnConfiable: document.getElementById('btn-confiable'),
+            btnSospechoso: document.getElementById('btn-sospechoso'),
+            feedbackOverlay: document.getElementById('feedback-overlay'),
+            feedbackModal: document.getElementById('feedback-modal'),
+            feedbackIcon: document.getElementById('feedback-icon'),
+            feedbackTitle: document.getElementById('feedback-title'),
+            feedbackMessage: document.getElementById('feedback-message'),
+            feedbackReason: document.getElementById('feedback-reason'),
+            nextQuestionBtn: document.getElementById('next-question-btn'),
+            finalPercentage: document.getElementById('final-percentage'),
+            resultMessage: document.getElementById('result-message'),
+            resultDescription: document.getElementById('result-description'),
+        };
+
+        /**
+         * Inicializa una nueva partida, barajando y seleccionando los escenarios.
+         */
+        function initializeGame() {
+            // Barajar los escenarios
+            availableScenarios = [...SCENARIOS].sort(() => 0.5 - Math.random());
+            // Seleccionar solo la cantidad requerida
+            availableScenarios = availableScenarios.slice(0, TOTAL_QUESTIONS);
+
+            currentQuestion = 0;
+            score = 0;
+            gameActive = true;
+            elements.totalQuestionsCount.textContent = TOTAL_QUESTIONS;
+            elements.scoreDisplay.textContent = score;
+
+            elements.startScreen.classList.add('hidden');
+            elements.resultsScreen.classList.add('hidden');
+            elements.gameScreen.classList.remove('hidden');
+
+            loadNextScenario();
+        }
+
+        /**
+         * Carga el siguiente escenario o finaliza el juego si no hay más.
+         */
+        function loadNextScenario() {
+            if (currentQuestion >= availableScenarios.length) {
+                endGame();
+                return;
+            }
+
+            // Actualizar contador y estado
+            currentQuestion++;
+            elements.currentQuestionIndex.textContent = currentQuestion;
+            elements.scoreDisplay.textContent = score;
+
+            // Obtener el escenario actual
+            const scenario = availableScenarios[currentQuestion - 1];
+            currentScenarioIndex = currentQuestion - 1;
+
+            // Mostrar el escenario
+            elements.scenarioDisplay.innerHTML = `
+                <div class="text-center">
+                    <p class="text-lg font-semibold text-gray-500 mb-2">${scenario.type}</p>
+                    <h3 class="text-2xl font-bold text-gray-800 mb-4">${scenario.title}</h3>
+                    <div class="bg-white p-4 rounded-xl shadow-md border border-gray-100 w-full">
+                        ${scenario.content}
+                    </div>
+                </div>
+            `;
+
+            // Habilitar botones de decisión
+            elements.btnConfiable.disabled = false;
+            elements.btnSospechoso.disabled = false;
+        }
+
+        /**
+         * Maneja la decisión del usuario y muestra el feedback.
+         * @param {string} userChoice - 'true' (Confiable) o 'false' (Sospechoso).
+         */
+        function handleDecision(userChoice) {
+            if (!gameActive) return;
+
+            elements.btnConfiable.disabled = true;
+            elements.btnSospechoso.disabled = true;
+
+            const scenario = availableScenarios[currentScenarioIndex];
+            const isUserCorrect = (userChoice === 'true' && !scenario.isScam) || (userChoice === 'false' && scenario.isScam);
+
+            if (isUserCorrect) {
+                score++;
+                elements.scoreDisplay.textContent = score;
+            }
+
+            // --- Feedback Estático (Optimizado para GitHub Pages) ---
+            let feedback = {};
+            
+            if (isUserCorrect) {
+                feedback.title = '¡Excelente Detección!';
+                feedback.icon = '✅';
+                feedback.message = '¡Le pegaste justo! En ciberseguridad, dudar es clave, y vos demostraste tener el ojo entrenado.';
+                feedback.reason = scenario.isScam ? scenario.reasonScam : scenario.reasonSafe;
+            } else {
+                feedback.title = '¡Cuidado, Ojo de Halcón!';
+                feedback.icon = '❌';
+                feedback.message = '¡Te la jugaste y fallaste! Estas estafas son engañosas, pero mirá bien la explicación para que no te vuelva a pasar.';
+                feedback.reason = scenario.isScam ? scenario.reasonScam : scenario.reasonSafe;
+            }
+            
+            showFeedback(feedback, isUserCorrect);
+        }
+
+        /**
+         * Muestra el modal de feedback.
+         * @param {object} feedback - Objeto con el feedback.
+         * @param {boolean} isCorrect - Si la respuesta del usuario fue correcta.
+         */
+        function showFeedback(feedback, isCorrect) {
+            elements.feedbackIcon.textContent = feedback.icon || (isCorrect ? '✅' : '❌');
+            elements.feedbackTitle.textContent = feedback.title;
+            elements.feedbackMessage.textContent = feedback.message;
+            elements.feedbackReason.innerHTML = feedback.reason || "No se pudo obtener la razón detallada.";
+
+            // Estilizar el modal según el resultado usando los códigos HEX
+            const modalColor = isCorrect ? SAFE_COLOR : WARNING_COLOR;
+
+            elements.feedbackModal.style.borderColor = modalColor;
+            elements.feedbackReason.style.borderColor = modalColor;
+            
+            // CORREGIDO: Aplicar color al botón de Siguiente Pregunta
+            elements.nextQuestionBtn.style.backgroundColor = modalColor;
+            elements.nextQuestionBtn.textContent = 'Siguiente Pregunta';
+
+            // Mostrar overlay con animación
+            elements.feedbackOverlay.classList.remove('hidden');
+            setTimeout(() => {
+                elements.feedbackModal.classList.remove('scale-90', 'opacity-0');
+                elements.feedbackModal.classList.add('scale-100', 'opacity-100');
+            }, 50);
+        }
+
+        /**
+         * Finaliza el juego y muestra la pantalla de resultados.
+         */
+        function endGame() {
+            gameActive = false;
+            elements.gameScreen.classList.add('hidden');
+            elements.resultsScreen.classList.remove('hidden');
+
+            const percentage = Math.round((score / TOTAL_QUESTIONS) * 100);
+            elements.finalPercentage.textContent = `${percentage}%`;
+
+            let message = "";
+            let description = "";
+
+            if (percentage >= 80) {
+                message = "¡Tenés reflejos digitales 🛡️!";
+                description = "Tu capacidad para detectar estafas es excelente. Seguí con esa cautela, ¡sos un objetivo difícil!";
+            } else if (percentage >= 50) {
+                message = "¡Muy bien, pero ojo! 😉";
+                description = "Detectaste la mayoría, pero algunas estafas sofisticadas te confundieron. Revisá los consejos para mejorar.";
+            } else {
+                message = "¡Sos una presa fácil! 🕷️";
+                description = "Tenés que estar más atento/a. Las estafas son engañosas, pero con práctica y herramientas como BeLock, vas a estar seguro/a.";
+            }
+
+            elements.resultMessage.textContent = message;
+            elements.resultDescription.textContent = description;
+        }
+
+        // --- LISTENERS DE EVENTOS ---
+
+        // Iniciar el juego
+        elements.startGameBtn.addEventListener('click', initializeGame);
+        elements.restartGameBtn.addEventListener('click', initializeGame);
+
+        // Botones de decisión
+        elements.btnConfiable.addEventListener('click', () => handleDecision(elements.btnConfiable.dataset.answer));
+        elements.btnSospechoso.addEventListener('click', () => handleDecision(elements.btnSospechoso.dataset.answer));
+
+        // Botón de siguiente pregunta en el modal de feedback
+        elements.nextQuestionBtn.addEventListener('click', () => {
+            // Ocultar modal con animación
+            elements.feedbackModal.classList.remove('scale-100', 'opacity-100');
+            elements.feedbackModal.classList.add('scale-90', 'opacity-0');
+            setTimeout(() => {
+                elements.feedbackOverlay.classList.add('hidden');
+                loadNextScenario();
+            }, 300); // Esperar a que termine la transición
+        });
+
+        // Inicializar el conteo de preguntas total al cargar
+        document.addEventListener('DOMContentLoaded', () => {
+            elements.totalQuestionsCount.textContent = TOTAL_QUESTIONS;
+        });
+
+    </script>
+</body>
+</html>
